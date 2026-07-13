@@ -3,6 +3,7 @@
 #include "ocrservice.h"
 #include <QPushButton>
 #include <QVBoxLayout>
+#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QMessageBox>
 #include <QStandardPaths>
@@ -23,11 +24,15 @@
 #include <QFormLayout>
 #include <QKeySequenceEdit>
 
-#ifndef DEFAULT_TESSDATA_PATH
-#define DEFAULT_TESSDATA_PATH ""
+#ifndef SNIPTEXT_OCR_LANGUAGE_SPEC
+#define SNIPTEXT_OCR_LANGUAGE_SPEC "eng"
 #endif
-// DEFAULT_TESSDATA_PATH is injected via CMake so the app knows where tessdata lives
-// without hardcoding the path in the source.
+
+static QString bundledTessdataPath()
+{
+    const QDir executableDirectory(QCoreApplication::applicationDirPath());
+    return QDir::cleanPath(executableDirectory.filePath(QStringLiteral("../Resources/tessdata")));
+}
 
 static QString desktopSavePath()
 {
@@ -174,11 +179,14 @@ MainWindow::MainWindow(QWidget *parent)
 
     initGUI();
 
-    // Create and init Tesseract once.
-    const QString tessdataPath = QString::fromUtf8(DEFAULT_TESSDATA_PATH);
-    if (!m_ocrService->initialize(tessdataPath, "eng")) {
-        QMessageBox::critical(this, tr("Tesseract"),
-                              tr("Failed to initialize Tesseract. Check tessdata path."));
+    const QString tessdataPath = bundledTessdataPath();
+    const QString languages = QString::fromUtf8(SNIPTEXT_OCR_LANGUAGE_SPEC);
+    QString ocrError;
+    if (!m_ocrService->initialize(tessdataPath, languages, &ocrError)) {
+        QMessageBox::warning(this,
+                             tr("OCR unavailable"),
+                             tr("SnipText can still capture screenshots, but text recognition is unavailable.\n\n%1")
+                                 .arg(ocrError));
     }
 }
 
