@@ -1,4 +1,9 @@
 # C++ objects and libs
+.DS_Store
+/build/
+/dist/
+/*.dmg
+
 *.slo
 *.lo
 *.o
@@ -28,7 +33,7 @@ ui_*.h
 *.qmlc
 *.jsc
 Makefile*
-*build-*
+*build-*/
 *.qm
 *.prl
 

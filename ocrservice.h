@@ -1,30 +1,30 @@
 #ifndef OCRSERVICE_H
 #define OCRSERVICE_H
 
+#include <memory>
+
 #include <QString>
 
 class QImage;
 
-namespace tesseract {
-class TessBaseAPI;
-}
-
-// Thin RAII wrapper that keeps a single TessBaseAPI instance alive for the
-// duration of the application.
+// Backend boundary for OCR. Tesseract details stay entirely in the
+// implementation so a native backend can be evaluated without changing UI
+// code.
 class OcrService
 {
 public:
     OcrService();
     ~OcrService();
 
-    // (Re)initialize the engine with the given tessdata path and language.
-    bool initialize(const QString &dataPath, const QString &language);
+    bool initialize(const QString &dataPath,
+                    const QString &language,
+                    QString *errorMessage = nullptr);
     bool isReady() const;
-    // Run OCR on the provided image and return UTF-8 text.
     QString extractText(const QImage &image);
 
 private:
-    tesseract::TessBaseAPI *m_api = nullptr;
+    class Impl;
+    std::unique_ptr<Impl> m_impl;
 };
 
 #endif // OCRSERVICE_H

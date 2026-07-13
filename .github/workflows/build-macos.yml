@@ -1,0 +1,41 @@
+name: macOS build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@v6
+
+      - name: Install build tools
+        run: brew install cmake ninja qt
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Install relocatable app
+        run: cmake --install build --prefix dist
+
+      - name: Verify bundled resources
+        run: |
+          test -f dist/SnipText.app/Contents/Resources/tessdata/eng.traineddata
+          test -d dist/SnipText.app/Contents/Frameworks
+
+      - name: Package DMG
+        run: cmake --build build --target package
