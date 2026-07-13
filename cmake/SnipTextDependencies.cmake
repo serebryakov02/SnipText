@@ -70,6 +70,12 @@ function(sniptext_configure_dependencies)
         message(FATAL_ERROR "The pinned Tesseract source did not provide libtesseract.")
     endif()
 
+    # Upstream's build target omits the directory containing its generated
+    # public version header. Export it to consumers of the embedded library.
+    target_include_directories(libtesseract BEFORE PUBLIC
+        "$<BUILD_INTERFACE:${tesseract_BINARY_DIR}/include>"
+    )
+
     set(SNIPTEXT_OCR_LANGUAGES "eng" CACHE STRING
         "Semicolon-separated Tesseract language codes to bundle (for example: eng;deu)"
     )
