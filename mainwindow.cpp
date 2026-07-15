@@ -49,19 +49,19 @@ void MainWindow::initGUI()
     auto *cw = new QWidget(this);
     setCentralWidget(cw);
 
-    m_newShotBtn = new QPushButton(tr("New Screenshot"), cw);
+    m_captureTextBtn = new QPushButton(tr("Capture Text"), cw);
 
     auto *layout = new QVBoxLayout;
-    layout->addWidget(m_newShotBtn, 0, Qt::AlignCenter);
+    layout->addWidget(m_captureTextBtn, 0, Qt::AlignCenter);
     layout->addStretch(1);
     cw->setLayout(layout);
 
-    connect(m_newShotBtn, &QPushButton::clicked,
-            this, &MainWindow::onNewScreenshot);
+    connect(m_captureTextBtn, &QPushButton::clicked,
+            this, &MainWindow::startCapture);
 
     m_shortcutHandler = new QShortcut(QKeySequence(m_captureShortcut), this);
     connect(m_shortcutHandler, &QShortcut::activated,
-            this, &MainWindow::onNewScreenshot);
+            this, &MainWindow::startCapture);
 
     auto settingsMenu = menuBar()->addMenu(tr("Settings"));
 
@@ -74,14 +74,11 @@ void MainWindow::initGUI()
         m_color = chosen;
         m_settings->setValue("overlayColor", m_color);
     });
-    settingsMenu->addAction(colorAct);
-
-    auto saveScreenshotAct = new QAction(tr("Also Save Screenshot"));
+    auto saveScreenshotAct = new QAction(tr("Also Save Screenshot"), this);
     saveScreenshotAct->setCheckable(true);
     saveScreenshotAct->setChecked(m_saveScreenshot);
-    settingsMenu->addAction(saveScreenshotAct);
 
-    auto selectFolderAct = new QAction(tr("Change Screenshot Save Folder..."));
+    auto selectFolderAct = new QAction(tr("Change Screenshot Save Folder..."), this);
     selectFolderAct->setEnabled(m_saveScreenshot);
     connect(selectFolderAct, &QAction::triggered, this, [this](){
         const QString dir = QFileDialog::getExistingDirectory(this, {}, m_dir);
@@ -91,19 +88,14 @@ void MainWindow::initGUI()
         m_dir = dir;
         m_settings->setValue("saveFolderPath", m_dir);
     });
-
-    settingsMenu->addAction(selectFolderAct);
-
-    auto multiAreaAct = new QAction(tr("Capture Multiple Areas"));
+    auto multiAreaAct = new QAction(tr("Capture Multiple Areas"), this);
     multiAreaAct->setCheckable(true);
     multiAreaAct->setChecked(m_captureMultipleAreas);
     connect(multiAreaAct, &QAction::toggled, this, [this](bool on){
         m_captureMultipleAreas = on;
         m_settings->setValue("multiCaptureEnabled", m_captureMultipleAreas);
     });
-    settingsMenu->addAction(multiAreaAct);
-
-    auto shortcutAct = new QAction(tr("Change Capture Shortcut..."));
+    auto shortcutAct = new QAction(tr("Change Capture Shortcut..."), this);
     connect(shortcutAct, &QAction::triggered, this, [this]() {
         QDialog dialog(this);
         dialog.setWindowTitle(tr("Capture Shortcut"));
@@ -132,7 +124,14 @@ void MainWindow::initGUI()
             m_shortcutHandler->setKey(seq);
         m_settings->setValue("captureShortcut", m_captureShortcut);
     });
-    settingsMenu->addAction(shortcutAct);
+    m_settingsActions = {
+        colorAct,
+        saveScreenshotAct,
+        selectFolderAct,
+        multiAreaAct,
+        shortcutAct,
+    };
+    populateSettingsMenu(settingsMenu);
 
     // This connect() is placed below the action definition because it should go into
     // the menu first, but we also need to access an action that is defined after it in the slot.
@@ -147,7 +146,7 @@ void MainWindow::initGUI()
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
-    , m_newShotBtn(nullptr)
+    , m_captureTextBtn(nullptr)
     , m_color(QColor("red"))
     , m_saveScreenshot(true)
     , m_captureMultipleAreas(false)
@@ -196,16 +195,28 @@ MainWindow::~MainWindow()
     m_ocrService = nullptr;
 }
 
-void MainWindow::onNewScreenshot()
+void MainWindow::populateSettingsMenu(QMenu *menu) const
 {
-    auto *session = createCaptureSession();
-    if (!session)
+    if (!menu)
+        return;
+
+    for (QAction *action : m_settingsActions)
+        menu->addAction(action);
+}
+
+void MainWindow::startCapture()
+{
+    if (m_activeCaptureSession)
+        return;
+
+    m_activeCaptureSession = createCaptureSession();
+    if (!m_activeCaptureSession)
         return;
 
     if (m_captureMultipleAreas)
         m_multiCaptureTexts.clear();
 
-    session->start();
+    m_activeCaptureSession->start();
 }
 
 void MainWindow::processCapturedImage(const QImage &image, bool multiCapture)

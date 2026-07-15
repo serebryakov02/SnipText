@@ -28,6 +28,10 @@ cmake --build build
 open build/SnipText.app
 ```
 
+SnipText starts in the macOS menu bar without opening a window or adding a Dock
+icon. Use the menu-bar icon to capture an area, change settings, open the
+optional window, or quit the app.
+
 The first configuration needs an internet connection. Later builds reuse the
 downloaded dependencies.
 

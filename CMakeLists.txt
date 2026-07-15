@@ -39,12 +39,24 @@ qt_add_executable(SnipText MACOSX_BUNDLE
     main.cpp
     mainwindow.cpp
     mainwindow.h
+    traycontroller.cpp
+    traycontroller.h
     selectionoverlay.cpp
     selectionoverlay.h
     capturesession.cpp
     capturesession.h
     ocrservice.cpp
     ocrservice.h
+    resources/icons/sniptext-tray.svg
+)
+
+# Keep the SVG as the editable source while embedding PNG sizes at runtime.
+# This avoids requiring Qt's SVG plugin in the deliberately minimal app bundle.
+qt_add_resources(SnipText "sniptext_resources"
+    PREFIX "/"
+    FILES
+        resources/icons/sniptext-tray.png
+        resources/icons/sniptext-tray@2x.png
 )
 
 target_link_libraries(SnipText PRIVATE
@@ -72,6 +84,11 @@ set_target_properties(SnipText PROPERTIES
     MACOSX_BUNDLE_GUI_IDENTIFIER "com.serebryakov02.SnipText"
     MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+
+    # macOS reads LSUIElement from this source-controlled Info.plist at launch.
+    # It makes SnipText a menu-bar agent app, so it does not appear in the Dock
+    # while the tray icon remains the application's main entry point.
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Info.plist.in"
 )
 
 include(CTest)

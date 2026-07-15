@@ -20,6 +20,11 @@ SelectionOverlay::SelectionOverlay(QWidget *parent)
     setWindowFlags(Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool);
     setAttribute(Qt::WA_NoSystemBackground, true);
     setAttribute(Qt::WA_TranslucentBackground, true);
+#ifdef Q_OS_MACOS
+    // Qt hides tool windows when a macOS app is inactive by default. SnipText
+    // starts captures from its menu-bar icon, so the overlay must stay visible.
+    setAttribute(Qt::WA_MacAlwaysShowToolWindow, true);
+#endif
     setCursor(Qt::CrossCursor);
 
     m_finishButton->setVisible(false);
