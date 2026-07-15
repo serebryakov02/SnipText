@@ -89,6 +89,9 @@ void CaptureSession::beginOverlay()
     m_overlay->setAttribute(Qt::WA_DeleteOnClose, true);
     m_overlay->setGeometry(m_screen->geometry());
     m_overlay->show();
+    m_overlay->raise();
+    m_overlay->activateWindow();
+    m_overlay->setFocus(Qt::ActiveWindowFocusReason);
 
     // When selection finishes, hide overlay, defer grab, then save.
     connect(m_overlay, &SelectionOverlay::selectionFinished,
