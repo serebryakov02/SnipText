@@ -2,18 +2,14 @@
 #define MAINWINDOW_H
 
 #include <QColor>
-#include <QList>
 #include <QMainWindow>
 #include <QPointer>
 #include <QString>
 #include <QStringList>
 
-class QPushButton;
 class QImage;
-class QAction;
-class QMenu;
 class QSettings;
-class QShortcut;
+class QHotkey;
 
 class CaptureSession;
 class OcrService;
@@ -25,7 +21,6 @@ class MainWindow : public QMainWindow
 public:
     MainWindow(QWidget *parent = nullptr);
     ~MainWindow();
-    void populateSettingsMenu(QMenu *menu) const;
 
 public slots:
     void startCapture();
@@ -38,8 +33,6 @@ private:
     void saveScreenshot(const QImage &image);
 
 private:
-    QPushButton *m_captureTextBtn;
-
     // Defer time to let compositor remove the overlay from the frame.
     const int m_captureDelayMs = 180;
 
@@ -59,13 +52,12 @@ private:
 
     QStringList m_multiCaptureTexts;
     QPointer<CaptureSession> m_activeCaptureSession;
-    QList<QAction *> m_settingsActions;
 
     void initGUI();
 
     QSettings *m_settings;
     QString m_captureShortcut;
-    QShortcut *m_shortcutHandler;
+    QHotkey *m_shortcutHandler;
 };
 
 #endif // MAINWINDOW_H

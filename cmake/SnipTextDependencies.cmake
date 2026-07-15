@@ -4,6 +4,27 @@ include(FetchContent)
 include(CMakePackageConfigHelpers)
 
 function(sniptext_configure_dependencies)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build dependencies as static libraries" FORCE)
+
+    FetchContent_Declare(qhotkey
+        URL "https://github.com/Skycoder42/QHotkey/archive/refs/tags/1.5.0.tar.gz"
+        URL_HASH "SHA256=e8ca5ba77ad04662c18dce8de4b37b373bcb693a7e062fca3d832bf63473b143"
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        EXCLUDE_FROM_ALL
+    )
+    set(QHOTKEY_EXAMPLES OFF CACHE BOOL "Do not build QHotkey examples" FORCE)
+    set(QHOTKEY_INSTALL OFF CACHE BOOL "Do not install QHotkey separately" FORCE)
+    set(QT_DEFAULT_MAJOR_VERSION 6 CACHE STRING "Build dependencies with Qt 6" FORCE)
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
+    FetchContent_MakeAvailable(qhotkey)
+
+    if(NOT TARGET QHotkey::QHotkey)
+        message(FATAL_ERROR "The pinned QHotkey source did not provide QHotkey::QHotkey.")
+    endif()
+
+    set(_qhotkey_license "${CMAKE_BINARY_DIR}/qhotkey-license.txt")
+    configure_file("${qhotkey_SOURCE_DIR}/LICENSE" "${_qhotkey_license}" COPYONLY)
+
     # Pin dependency archives and verify them before using their contents.
     FetchContent_Declare(leptonica
         URL "https://github.com/DanBloomberg/leptonica/releases/download/1.87.0/leptonica-1.87.0.tar.gz"
@@ -12,7 +33,6 @@ function(sniptext_configure_dependencies)
         EXCLUDE_FROM_ALL
     )
 
-    set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build dependencies as static libraries" FORCE)
     set(BUILD_PROG OFF CACHE BOOL "Do not build Leptonica utilities" FORCE)
     set(ENABLE_ZLIB OFF CACHE BOOL "Disable unused Leptonica image codecs" FORCE)
     set(ENABLE_PNG OFF CACHE BOOL "Disable unused Leptonica image codecs" FORCE)
@@ -147,6 +167,7 @@ function(sniptext_configure_dependencies)
 
     set(_license_files
         "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+        "${_qhotkey_license}"
         "${tesseract_SOURCE_DIR}/LICENSE"
         "${leptonica_SOURCE_DIR}/leptonica-license.txt"
     )

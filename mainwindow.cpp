@@ -1,28 +1,28 @@
 #include "mainwindow.h"
 #include "capturesession.h"
 #include "ocrservice.h"
-#include <QPushButton>
-#include <QVBoxLayout>
-#include <QCoreApplication>
-#include <QGuiApplication>
-#include <QMessageBox>
-#include <QStandardPaths>
-#include <QDir>
+#include <QCheckBox>
 #include <QClipboard>
-#include <QMenuBar>
-#include <QAction>
 #include <QColorDialog>
-#include <QFileDialog>
-#include <QImage>
+#include <QCoreApplication>
 #include <QDateTime>
-#include <QSettings>
-#include <QShortcut>
-#include <QInputDialog>
-#include <QLineEdit>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QFileDialog>
 #include <QFormLayout>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QHotkey>
+#include <QIcon>
+#include <QImage>
 #include <QKeySequenceEdit>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPixmap>
+#include <QPushButton>
+#include <QSettings>
+#include <QStandardPaths>
 
 #ifndef SNIPTEXT_OCR_LANGUAGE_SPEC
 #define SNIPTEXT_OCR_LANGUAGE_SPEC "eng"
@@ -49,59 +49,98 @@ void MainWindow::initGUI()
     auto *cw = new QWidget(this);
     setCentralWidget(cw);
 
-    m_captureTextBtn = new QPushButton(tr("Capture Text"), cw);
+    auto *layout = new QFormLayout(cw);
 
-    auto *layout = new QVBoxLayout;
-    layout->addWidget(m_captureTextBtn, 0, Qt::AlignCenter);
-    layout->addStretch(1);
-    cw->setLayout(layout);
+    auto *colorButton = new QPushButton(tr("Choose…"), cw);
+    const auto updateColorButton = [colorButton](const QColor &color) {
+        QPixmap swatch(18, 18);
+        swatch.fill(color);
+        colorButton->setIcon(QIcon(swatch));
+    };
+    updateColorButton(m_color);
+    layout->addRow(tr("Overlay color:"), colorButton);
 
-    connect(m_captureTextBtn, &QPushButton::clicked,
+    auto *saveScreenshotCheck = new QCheckBox(tr("Also save screenshot"), cw);
+    saveScreenshotCheck->setChecked(m_saveScreenshot);
+    layout->addRow(QString(), saveScreenshotCheck);
+
+    auto *folderRow = new QWidget(cw);
+    auto *folderLayout = new QHBoxLayout(folderRow);
+    folderLayout->setContentsMargins(0, 0, 0, 0);
+    auto *folderPath = new QLineEdit(m_dir, folderRow);
+    folderPath->setReadOnly(true);
+    folderPath->setMinimumWidth(280);
+    folderPath->setCursorPosition(0);
+    auto *folderButton = new QPushButton(tr("Choose…"), folderRow);
+    folderLayout->addWidget(folderPath, 1);
+    folderLayout->addWidget(folderButton);
+    folderPath->setEnabled(m_saveScreenshot);
+    folderButton->setEnabled(m_saveScreenshot);
+    layout->addRow(tr("Screenshot folder:"), folderRow);
+
+    auto *multiAreaCheck = new QCheckBox(tr("Capture multiple areas"), cw);
+    multiAreaCheck->setChecked(m_captureMultipleAreas);
+    layout->addRow(QString(), multiAreaCheck);
+
+    auto *shortcutRow = new QWidget(cw);
+    auto *shortcutLayout = new QHBoxLayout(shortcutRow);
+    shortcutLayout->setContentsMargins(0, 0, 0, 0);
+    auto *shortcutValue = new QLineEdit(shortcutRow);
+    shortcutValue->setReadOnly(true);
+    shortcutValue->setText(
+        QKeySequence(m_captureShortcut).toString(QKeySequence::NativeText));
+    auto *shortcutButton = new QPushButton(tr("Change…"), shortcutRow);
+    shortcutLayout->addWidget(shortcutValue, 1);
+    shortcutLayout->addWidget(shortcutButton);
+    layout->addRow(tr("Capture shortcut:"), shortcutRow);
+
+    m_shortcutHandler = new QHotkey(QKeySequence(m_captureShortcut), true, this);
+    connect(m_shortcutHandler, &QHotkey::activated,
             this, &MainWindow::startCapture);
 
-    m_shortcutHandler = new QShortcut(QKeySequence(m_captureShortcut), this);
-    connect(m_shortcutHandler, &QShortcut::activated,
-            this, &MainWindow::startCapture);
-
-    auto settingsMenu = menuBar()->addMenu(tr("Settings"));
-
-    auto colorAct = new QAction(tr("Choose Overlay Color..."), this);
-    connect(colorAct, &QAction::triggered, this, [this](){
-        const QColor chosen = QColorDialog::getColor(m_color, this);
+    connect(colorButton, &QPushButton::clicked, this, [this, updateColorButton]() {
+        const QColor chosen = QColorDialog::getColor(
+            m_color, this, tr("Choose Overlay Color"));
         if (!chosen.isValid())
             return;
 
         m_color = chosen;
+        updateColorButton(m_color);
         m_settings->setValue("overlayColor", m_color);
     });
-    auto saveScreenshotAct = new QAction(tr("Also Save Screenshot"), this);
-    saveScreenshotAct->setCheckable(true);
-    saveScreenshotAct->setChecked(m_saveScreenshot);
 
-    auto selectFolderAct = new QAction(tr("Change Screenshot Save Folder..."), this);
-    selectFolderAct->setEnabled(m_saveScreenshot);
-    connect(selectFolderAct, &QAction::triggered, this, [this](){
-        const QString dir = QFileDialog::getExistingDirectory(this, {}, m_dir);
+    connect(saveScreenshotCheck, &QCheckBox::toggled,
+            this, [this, folderPath, folderButton](bool on) {
+        m_saveScreenshot = on;
+        folderPath->setEnabled(on);
+        folderButton->setEnabled(on);
+        m_settings->setValue("alsoSaveScreenshot", m_saveScreenshot);
+    });
+
+    connect(folderButton, &QPushButton::clicked, this, [this, folderPath]() {
+        const QString dir = QFileDialog::getExistingDirectory(
+            this, tr("Choose Screenshot Folder"), m_dir);
         if (dir.isEmpty())
             return;
 
         m_dir = dir;
+        folderPath->setText(m_dir);
+        folderPath->setCursorPosition(0);
         m_settings->setValue("saveFolderPath", m_dir);
     });
-    auto multiAreaAct = new QAction(tr("Capture Multiple Areas"), this);
-    multiAreaAct->setCheckable(true);
-    multiAreaAct->setChecked(m_captureMultipleAreas);
-    connect(multiAreaAct, &QAction::toggled, this, [this](bool on){
+
+    connect(multiAreaCheck, &QCheckBox::toggled, this, [this](bool on) {
         m_captureMultipleAreas = on;
         m_settings->setValue("multiCaptureEnabled", m_captureMultipleAreas);
     });
-    auto shortcutAct = new QAction(tr("Change Capture Shortcut..."), this);
-    connect(shortcutAct, &QAction::triggered, this, [this]() {
+
+    connect(shortcutButton, &QPushButton::clicked, this, [this, shortcutValue]() {
         QDialog dialog(this);
         dialog.setWindowTitle(tr("Capture Shortcut"));
 
         auto *layout = new QFormLayout(&dialog);
         auto *keyEdit = new QKeySequenceEdit(QKeySequence(m_captureShortcut), &dialog);
+        keyEdit->setMaximumSequenceLength(1);
         layout->addRow(tr("Shortcut:"), keyEdit);
 
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
@@ -119,39 +158,39 @@ void MainWindow::initGUI()
         if (seq.isEmpty())
             return;
 
+        const QKeySequence currentShortcut(m_captureShortcut);
+        if (!m_shortcutHandler->setShortcut(seq, true)) {
+            const bool restored = m_shortcutHandler->setShortcut(currentShortcut, true);
+            QMessageBox::warning(
+                this,
+                tr("Shortcut unavailable"),
+                restored
+                    ? tr("%1 could not be registered. It may already be in use by another "
+                         "application or by macOS. Your current shortcut remains active.")
+                          .arg(seq.toString(QKeySequence::NativeText))
+                    : tr("%1 could not be registered, and SnipText could not restore the "
+                         "previous shortcut. Choose another shortcut and try again.")
+                          .arg(seq.toString(QKeySequence::NativeText)));
+            return;
+        }
+
         m_captureShortcut = seq.toString(QKeySequence::NativeText);
-        if (m_shortcutHandler)
-            m_shortcutHandler->setKey(seq);
+        shortcutValue->setText(m_captureShortcut);
         m_settings->setValue("captureShortcut", m_captureShortcut);
     });
-    m_settingsActions = {
-        colorAct,
-        saveScreenshotAct,
-        selectFolderAct,
-        multiAreaAct,
-        shortcutAct,
-    };
-    populateSettingsMenu(settingsMenu);
 
-    // This connect() is placed below the action definition because it should go into
-    // the menu first, but we also need to access an action that is defined after it in the slot.
-    connect(saveScreenshotAct, &QAction::toggled, this, [this, selectFolderAct](bool on){
-        m_saveScreenshot = on;
-        selectFolderAct->setEnabled(on);
-        m_settings->setValue("alsoSaveScreenshot", m_saveScreenshot);
-    });
-
-    setWindowTitle("SnipText");
+    setWindowTitle(tr("Settings"));
+    adjustSize();
+    setFixedSize(sizeHint());
 }
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
-    , m_captureTextBtn(nullptr)
+    , m_ocrService(new OcrService)
     , m_color(QColor("red"))
     , m_saveScreenshot(true)
     , m_captureMultipleAreas(false)
     , m_shortcutHandler(nullptr)
-    , m_ocrService(new OcrService)
     , m_settings(new QSettings("MySoft", "SnipText", this))
 {
     m_dir = desktopSavePath();
@@ -177,6 +216,15 @@ MainWindow::MainWindow(QWidget *parent)
         m_captureShortcut = QStringLiteral("Ctrl+Shift+S");
 
     initGUI();
+    if (!m_shortcutHandler->isRegistered()) {
+        QMessageBox::warning(this,
+                             tr("Capture shortcut unavailable"),
+                             tr("%1 could not be registered. It may already be in use by "
+                                "another application or by macOS. Choose a different "
+                                "shortcut from Settings.")
+                                 .arg(QKeySequence(m_captureShortcut)
+                                          .toString(QKeySequence::NativeText)));
+    }
 
     const QString tessdataPath = bundledTessdataPath();
     const QString languages = QString::fromUtf8(SNIPTEXT_OCR_LANGUAGE_SPEC);
@@ -193,15 +241,6 @@ MainWindow::~MainWindow()
 {
     delete m_ocrService;
     m_ocrService = nullptr;
-}
-
-void MainWindow::populateSettingsMenu(QMenu *menu) const
-{
-    if (!menu)
-        return;
-
-    for (QAction *action : m_settingsActions)
-        menu->addAction(action);
 }
 
 void MainWindow::startCapture()

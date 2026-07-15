@@ -36,16 +36,14 @@ TrayController::TrayController(MainWindow *mainWindow, QObject *parent)
             m_mainWindow, &MainWindow::startCapture,
             Qt::QueuedConnection);
 
-    auto *openAction = m_menu->addAction(tr("Open SnipText"));
-    connect(openAction, &QAction::triggered,
+    auto *settingsAction = m_menu->addAction(tr("Settings…"));
+    settingsAction->setMenuRole(QAction::NoRole);
+    connect(settingsAction, &QAction::triggered,
             this, &TrayController::showMainWindow);
-
-    auto *settingsMenu = m_menu->addMenu(tr("Settings"));
-    m_mainWindow->populateSettingsMenu(settingsMenu);
 
     m_menu->addSeparator();
 
-    auto *quitAction = m_menu->addAction(tr("Quit SnipText"));
+    auto *quitAction = m_menu->addAction(tr("Quit"));
     // Keep Quit in the tray menu instead of letting macOS move it into the
     // application menu, which is not useful for a Dock-less menu-bar app.
     quitAction->setMenuRole(QAction::NoRole);
