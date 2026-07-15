@@ -61,6 +61,7 @@ qt_add_resources(SnipText "sniptext_resources"
 
 target_link_libraries(SnipText PRIVATE
     Qt6::Widgets
+    QHotkey::QHotkey
     libtesseract
 )
 
