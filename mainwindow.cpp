@@ -11,22 +11,150 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHotkey>
-#include <QIcon>
 #include <QImage>
 #include <QKeySequenceEdit>
-#include <QLineEdit>
+#include <QLabel>
 #include <QMessageBox>
-#include <QPixmap>
+#include <QPainter>
 #include <QPushButton>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QVBoxLayout>
 
 #ifndef SNIPTEXT_OCR_LANGUAGE_SPEC
 #define SNIPTEXT_OCR_LANGUAGE_SPEC "eng"
 #endif
+
+namespace {
+
+class SettingsPanel final : public QFrame
+{
+public:
+    explicit SettingsPanel(QWidget *parent = nullptr)
+        : QFrame(parent)
+    {
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+
+        const QPalette panelPalette = palette();
+        QColor background = panelPalette.color(QPalette::Window);
+        const bool darkAppearance = background.lightness() < 128;
+        background = darkAppearance ? background.lighter(125) : background.darker(103);
+
+        QColor border = panelPalette.color(QPalette::WindowText);
+        border.setAlpha(darkAppearance ? 38 : 28);
+
+        painter.setBrush(background);
+        painter.setPen(QPen(border, 1));
+        painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5),
+                                10,
+                                10);
+    }
+};
+
+class ColorSwatch final : public QWidget
+{
+public:
+    explicit ColorSwatch(QWidget *parent = nullptr)
+        : QWidget(parent)
+    {
+        setFixedSize(24, 24);
+    }
+
+    void setColor(const QColor &color)
+    {
+        m_color = color;
+        setToolTip(color.name(QColor::HexRgb));
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+
+        QColor outline = palette().color(QPalette::WindowText);
+        outline.setAlpha(70);
+        painter.setPen(QPen(outline, 1));
+        painter.setBrush(m_color);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 5, 5);
+    }
+
+private:
+    QColor m_color;
+};
+
+struct SettingsRow
+{
+    QWidget *widget;
+    QHBoxLayout *layout;
+    QLabel *title;
+    QLabel *detail;
+};
+
+static SettingsRow createSettingsRow(const QString &title,
+                                     const QString &detail,
+                                     QWidget *parent)
+{
+    auto *row = new QWidget(parent);
+    auto *rowLayout = new QHBoxLayout(row);
+    rowLayout->setContentsMargins(0, 8, 0, 8);
+    rowLayout->setSpacing(10);
+
+    auto *textLayout = new QVBoxLayout;
+    textLayout->setContentsMargins(0, 0, 0, 0);
+    textLayout->setSpacing(1);
+
+    auto *titleLabel = new QLabel(title, row);
+    QFont titleFont = titleLabel->font();
+    titleFont.setWeight(QFont::DemiBold);
+    titleLabel->setFont(titleFont);
+    textLayout->addWidget(titleLabel);
+
+    QLabel *detailLabel = nullptr;
+    if (!detail.isEmpty()) {
+        detailLabel = new QLabel(detail, row);
+        QFont detailFont = detailLabel->font();
+        if (detailFont.pointSizeF() > 1.0)
+            detailFont.setPointSizeF(detailFont.pointSizeF() - 1.0);
+        detailLabel->setFont(detailFont);
+        detailLabel->setForegroundRole(QPalette::PlaceholderText);
+        textLayout->addWidget(detailLabel);
+    }
+
+    rowLayout->addLayout(textLayout, 1);
+    return {row, rowLayout, titleLabel, detailLabel};
+}
+
+static QLabel *createSectionTitle(const QString &title, QWidget *parent)
+{
+    auto *label = new QLabel(title, parent);
+    QFont font = label->font();
+    font.setWeight(QFont::DemiBold);
+    label->setFont(font);
+    return label;
+}
+
+static QWidget *createSettingsSeparator(QWidget *parent)
+{
+    auto *separator = new QWidget(parent);
+    separator->setAutoFillBackground(true);
+    separator->setBackgroundRole(QPalette::Mid);
+    separator->setFixedHeight(1);
+    return separator;
+}
+
+} // namespace
 
 static QString bundledTessdataPath()
 {
@@ -48,84 +176,134 @@ void MainWindow::initGUI()
 {
     auto *cw = new QWidget(this);
     setCentralWidget(cw);
+    cw->setMinimumWidth(460);
 
-    auto *layout = new QFormLayout(cw);
+    auto *layout = new QVBoxLayout(cw);
+    layout->setSpacing(0);
 
-    auto *colorButton = new QPushButton(tr("Choose…"), cw);
-    const auto updateColorButton = [colorButton](const QColor &color) {
-        QPixmap swatch(18, 18);
-        swatch.fill(color);
-        colorButton->setIcon(QIcon(swatch));
-    };
-    updateColorButton(m_color);
-    layout->addRow(tr("Overlay color:"), colorButton);
+    auto *captureTitle = createSectionTitle(tr("Capture"), cw);
+    auto *capturePanel = new SettingsPanel(cw);
+    capturePanel->setAccessibleName(tr("Capture settings"));
+    auto *captureLayout = new QVBoxLayout(capturePanel);
+    captureLayout->setContentsMargins(12, 4, 12, 4);
+    captureLayout->setSpacing(0);
 
-    auto *saveScreenshotCheck = new QCheckBox(tr("Also save screenshot"), cw);
-    saveScreenshotCheck->setChecked(m_saveScreenshot);
-    layout->addRow(QString(), saveScreenshotCheck);
-
-    auto *folderRow = new QWidget(cw);
-    auto *folderLayout = new QHBoxLayout(folderRow);
-    folderLayout->setContentsMargins(0, 0, 0, 0);
-    auto *folderPath = new QLineEdit(m_dir, folderRow);
-    folderPath->setReadOnly(true);
-    folderPath->setMinimumWidth(280);
-    folderPath->setCursorPosition(0);
-    auto *folderButton = new QPushButton(tr("Choose…"), folderRow);
-    folderLayout->addWidget(folderPath, 1);
-    folderLayout->addWidget(folderButton);
-    folderPath->setEnabled(m_saveScreenshot);
-    folderButton->setEnabled(m_saveScreenshot);
-    layout->addRow(tr("Screenshot folder:"), folderRow);
-
-    auto *multiAreaCheck = new QCheckBox(tr("Capture multiple areas"), cw);
-    multiAreaCheck->setChecked(m_captureMultipleAreas);
-    layout->addRow(QString(), multiAreaCheck);
-
-    auto *shortcutRow = new QWidget(cw);
-    auto *shortcutLayout = new QHBoxLayout(shortcutRow);
-    shortcutLayout->setContentsMargins(0, 0, 0, 0);
-    auto *shortcutValue = new QLineEdit(shortcutRow);
-    shortcutValue->setReadOnly(true);
+    const SettingsRow shortcutRow = createSettingsRow(
+        tr("Shortcut"), tr("Start a capture from anywhere."), capturePanel);
+    auto *shortcutValue = new QLabel(capturePanel);
     shortcutValue->setText(
         QKeySequence(m_captureShortcut).toString(QKeySequence::NativeText));
-    auto *shortcutButton = new QPushButton(tr("Change…"), shortcutRow);
-    shortcutLayout->addWidget(shortcutValue, 1);
-    shortcutLayout->addWidget(shortcutButton);
-    layout->addRow(tr("Capture shortcut:"), shortcutRow);
+    shortcutValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    auto *shortcutButton = new QPushButton(tr("Change…"), capturePanel);
+    shortcutRow.title->setBuddy(shortcutButton);
+    shortcutRow.layout->addWidget(shortcutValue, 0, Qt::AlignVCenter);
+    shortcutRow.layout->addWidget(shortcutButton, 0, Qt::AlignVCenter);
+    captureLayout->addWidget(shortcutRow.widget);
+    captureLayout->addWidget(createSettingsSeparator(capturePanel));
+
+    const SettingsRow multiAreaRow = createSettingsRow(
+        tr("Capture multiple areas"),
+        tr("Select several regions in one capture session."),
+        capturePanel);
+    auto *multiAreaCheck = new QCheckBox(capturePanel);
+    multiAreaCheck->setAccessibleName(tr("Capture multiple areas"));
+    multiAreaCheck->setChecked(m_captureMultipleAreas);
+    multiAreaRow.title->setBuddy(multiAreaCheck);
+    multiAreaRow.layout->addWidget(multiAreaCheck, 0, Qt::AlignVCenter);
+    captureLayout->addWidget(multiAreaRow.widget);
+
+    auto *screenshotsTitle = createSectionTitle(tr("Screenshots"), cw);
+    auto *screenshotsPanel = new SettingsPanel(cw);
+    screenshotsPanel->setAccessibleName(tr("Screenshot settings"));
+    auto *screenshotsLayout = new QVBoxLayout(screenshotsPanel);
+    screenshotsLayout->setContentsMargins(12, 4, 12, 4);
+    screenshotsLayout->setSpacing(0);
+
+    const SettingsRow saveScreenshotRow = createSettingsRow(
+        tr("Save screenshots"),
+        tr("Keep a PNG copy of each capture."),
+        screenshotsPanel);
+    auto *saveScreenshotCheck = new QCheckBox(screenshotsPanel);
+    saveScreenshotCheck->setAccessibleName(tr("Save screenshots"));
+    saveScreenshotCheck->setChecked(m_saveScreenshot);
+    saveScreenshotRow.title->setBuddy(saveScreenshotCheck);
+    saveScreenshotRow.layout->addWidget(saveScreenshotCheck, 0, Qt::AlignVCenter);
+    screenshotsLayout->addWidget(saveScreenshotRow.widget);
+    screenshotsLayout->addWidget(createSettingsSeparator(screenshotsPanel));
+
+    const SettingsRow folderRow = createSettingsRow(tr("Folder"), m_dir, screenshotsPanel);
+    const auto updateFolderPath = [folderDetail = folderRow.detail](const QString &path) {
+        folderDetail->setText(
+            folderDetail->fontMetrics().elidedText(path, Qt::ElideMiddle, 270));
+        folderDetail->setToolTip(path);
+    };
+    updateFolderPath(m_dir);
+    auto *folderButton = new QPushButton(tr("Choose…"), screenshotsPanel);
+    folderRow.title->setBuddy(folderButton);
+    folderRow.layout->addWidget(folderButton, 0, Qt::AlignVCenter);
+    folderRow.widget->setEnabled(m_saveScreenshot);
+    screenshotsLayout->addWidget(folderRow.widget);
+
+    auto *appearanceTitle = createSectionTitle(tr("Appearance"), cw);
+    auto *appearancePanel = new SettingsPanel(cw);
+    appearancePanel->setAccessibleName(tr("Appearance settings"));
+    auto *appearanceLayout = new QVBoxLayout(appearancePanel);
+    appearanceLayout->setContentsMargins(12, 4, 12, 4);
+    appearanceLayout->setSpacing(0);
+
+    const SettingsRow colorRow = createSettingsRow(
+        tr("Overlay color"), tr("Color used while selecting an area."), appearancePanel);
+    auto *colorSwatch = new ColorSwatch(appearancePanel);
+    colorSwatch->setAccessibleName(tr("Current overlay color"));
+    colorSwatch->setColor(m_color);
+    auto *colorButton = new QPushButton(tr("Choose…"), appearancePanel);
+    colorRow.title->setBuddy(colorButton);
+    colorRow.layout->addWidget(colorSwatch, 0, Qt::AlignVCenter);
+    colorRow.layout->addWidget(colorButton, 0, Qt::AlignVCenter);
+    appearanceLayout->addWidget(colorRow.widget);
+
+    layout->addWidget(captureTitle);
+    layout->addSpacing(6);
+    layout->addWidget(capturePanel);
+    layout->addSpacing(16);
+    layout->addWidget(screenshotsTitle);
+    layout->addSpacing(6);
+    layout->addWidget(screenshotsPanel);
+    layout->addSpacing(16);
+    layout->addWidget(appearanceTitle);
+    layout->addSpacing(6);
+    layout->addWidget(appearancePanel);
 
     m_shortcutHandler = new QHotkey(QKeySequence(m_captureShortcut), true, this);
     connect(m_shortcutHandler, &QHotkey::activated,
             this, &MainWindow::startCapture);
 
-    connect(colorButton, &QPushButton::clicked, this, [this, updateColorButton]() {
+    connect(colorButton, &QPushButton::clicked, this, [this, colorSwatch]() {
         const QColor chosen = QColorDialog::getColor(
             m_color, this, tr("Choose Overlay Color"));
         if (!chosen.isValid())
             return;
 
         m_color = chosen;
-        updateColorButton(m_color);
+        colorSwatch->setColor(m_color);
         m_settings->setValue("overlayColor", m_color);
     });
 
     connect(saveScreenshotCheck, &QCheckBox::toggled,
-            this, [this, folderPath, folderButton](bool on) {
+            this, [this, folderWidget = folderRow.widget](bool on) {
         m_saveScreenshot = on;
-        folderPath->setEnabled(on);
-        folderButton->setEnabled(on);
+        folderWidget->setEnabled(on);
         m_settings->setValue("alsoSaveScreenshot", m_saveScreenshot);
     });
 
-    connect(folderButton, &QPushButton::clicked, this, [this, folderPath]() {
+    connect(folderButton, &QPushButton::clicked, this, [this, updateFolderPath]() {
         const QString dir = QFileDialog::getExistingDirectory(
             this, tr("Choose Screenshot Folder"), m_dir);
         if (dir.isEmpty())
             return;
 
         m_dir = dir;
-        folderPath->setText(m_dir);
-        folderPath->setCursorPosition(0);
+        updateFolderPath(m_dir);
         m_settings->setValue("saveFolderPath", m_dir);
     });
 
