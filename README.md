@@ -4,6 +4,22 @@ SnipText is a macOS utility that captures a selected screen area, recognizes
 its text, and copies the result to the clipboard. Screenshots can optionally be
 saved as image files.
 
+## Screenshots
+
+**Menu bar** — Start a capture or open settings from the macOS menu bar.
+
+![SnipText menu-bar menu](media/linkedin/01-menu-bar.png)
+
+**Settings** — Customize the shortcut, multiple-area capture, screenshot saving,
+and selection color.
+
+<img src="media/linkedin/02-settings.png" alt="SnipText settings" width="520">
+
+**Multiple-area capture** — Select several regions and copy their recognized
+text to the clipboard.
+
+![SnipText selecting multiple text regions](media/linkedin/04-SnipText-in-action.jpeg)
+
 ## Requirements
 
 - macOS
